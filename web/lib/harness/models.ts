@@ -31,7 +31,7 @@
 import { isActionEntry } from "./entries.ts";
 import { isScored, type RunRecord } from "./runs.ts";
 import type { Space, VerdictKey } from "./analytics.ts";
-import { declaredConvention, type Convention } from "../environment/computer.ts";
+import { CONVENTIONS, declaredConvention, type Convention } from "../environment/computer.ts";
 
 const Z_95 = 1.959963984540054;
 
@@ -163,10 +163,7 @@ function emptyRow(model: string, space: Space): ModelSpaceRow {
 /** The convention the runner recorded for one action, if it carried a point. */
 function conventionOf(metadata: Record<string, unknown> | undefined): Convention | null {
   const point = metadata?.point as { convention?: string } | undefined;
-  const convention = point?.convention;
-  return convention === "pixels" || convention === "grid1000" || convention === "fraction"
-    ? convention
-    : null;
+  return CONVENTIONS.find((known) => known === point?.convention) ?? null;
 }
 
 /** One row per (model, action space) pair that has at least one run. */

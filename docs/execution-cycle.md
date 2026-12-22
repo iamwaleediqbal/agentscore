@@ -148,8 +148,9 @@ tiers, in order of authority:
    computer.ts › resolvePoint(x, y, VIEWPORT, pinned?)   → the point in use
    computer.ts › resolvePoint(raw.x, raw.y, VIEWPORT)    → the same numbers with
                                                            nothing assumed
-      If the second is *decisive* and disagrees with what is pinned, the
-      coordinate wins over the declaration.
+   computer.ts › settles(alone, read, pinned)
+      If the second is *decisive* and the pinned reading put the point off
+      the screen, the coordinate wins over the declaration.
 
 3. driver.ts › calibrate(page, primary, alternate)
       Only when nothing is declared and the numbers are ambiguous.

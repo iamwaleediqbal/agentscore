@@ -5,7 +5,9 @@ import spec from "../lib/environment/vendor/polyact-coordinates.json" with { typ
 import {
   declaredConvention,
   resolvePoint,
+  smartResize,
   type Convention,
+  type Resize,
   type Viewport,
 } from "../lib/environment/computer.ts";
 
@@ -38,15 +40,31 @@ interface Vector {
   pixels: { x: number; y: number };
   why: string;
   grid?: { width: number; height: number; patch: number };
+  resize?: SpecResize;
 }
+
+interface SpecResize {
+  factor: number;
+  min_pixels: number;
+  max_pixels: number;
+}
+
+const resizeOf = (r: SpecResize): Resize => ({
+  factor: r.factor,
+  minPixels: r.min_pixels,
+  maxPixels: r.max_pixels,
+});
 
 /** polyact's names for the spaces, in this runner's vocabulary. */
 const AS_CONVENTION: Record<string, Convention | null> = {
   pixel: "pixels",
   normalized_1000: "grid1000",
-  // Not implemented here, and deliberately. A fixed training canvas is a
-  // property of a checkpoint served raw; every model this harness drives is
-  // behind OpenRouter and answers in one of the other two. Skipped loudly
+  normalized_999: "grid999",
+  normalized_1: "fraction",
+  resized_pixel: "resized",
+  // Not implemented here, and deliberately. It is for a model shown an image of
+  // a known, different size, and this harness always sends the screenshot at the
+  // environment's own size. Skipped loudly
   // below rather than silently, so "we pass the spec" cannot come to mean
   // "we pass the parts of it we implemented".
   fixed_grid: null,
@@ -67,11 +85,17 @@ const vectors = spec.conversions as Vector[];
 
 test("every polyact vector this runner implements converts identically", () => {
   const applicable = vectors.filter((v) => AS_CONVENTION[v.space]);
-  assert.ok(applicable.length >= 8, "the spec should be exercising this, not decorating it");
+  assert.ok(applicable.length >= 25, "the spec should be exercising this, not decorating it");
 
   for (const vector of applicable) {
     const convention = AS_CONVENTION[vector.space]!;
-    const resolved = resolvePoint(vector.raw.x, vector.raw.y, viewportFor(vector), convention);
+    const resolved = resolvePoint(
+      vector.raw.x,
+      vector.raw.y,
+      viewportFor(vector),
+      convention,
+      vector.resize && resizeOf(vector.resize),
+    );
 
     // Compared before rounding. This runner keeps sub-pixel positions because
     // it hands them to a browser that accepts them; polyact rounds and clamps
@@ -85,6 +109,22 @@ test("every polyact vector this runner implements converts identically", () => {
     );
     assert.equal(resolved.convention, convention, "an explicit convention is never overridden");
   }
+});
+
+test("the resized size is the one polyact computes, exact halves included", () => {
+  for (const { screen, resize, resized, why } of spec.smart_resize.cases) {
+    assert.deepEqual(
+      smartResize(screen.width, screen.height, resizeOf(resize)),
+      { width: resized.width, height: resized.height },
+      `${screen.width}x${screen.height}: ${why}`,
+    );
+  }
+});
+
+test("every space the spec defines is either implemented or skipped by name", () => {
+  // The vendored copy went stale once: polyact added three spaces and this
+  // suite stayed green, because nothing here had to know about them.
+  assert.deepEqual(Object.keys(AS_CONVENTION).sort(), Object.keys(spec.spaces).sort());
 });
 
 test("the spaces this runner does not implement are skipped by name, not by accident", () => {

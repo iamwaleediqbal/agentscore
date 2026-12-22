@@ -30,7 +30,56 @@ export interface ComputerAction {
 }
 
 /** The coordinate convention a model's numbers turned out to be in. */
-export type Convention = "pixels" | "grid1000" | "fraction";
+export const CONVENTIONS = ["pixels", "grid1000", "grid999", "fraction", "resized"] as const;
+export type Convention = (typeof CONVENTIONS)[number];
+
+/** How a Qwen-style image processor resizes a screenshot before the model sees it. */
+export interface Resize {
+  factor: number;
+  minPixels: number;
+  maxPixels: number;
+}
+
+/**
+ * The limits the Qwen2.5-VL processor ships with. UI-TARS 1.5, OpenCUA and
+ * Fara-7B set others, but every one of them gives the same 1176x728 for the
+ * 1180x720 screenshot used here, because that size is inside all their limits.
+ */
+export const QWEN25_RESIZE: Resize = { factor: 28, minPixels: 3136, maxPixels: 12845056 };
+
+/** Python's `round`: an exact half goes to the even neighbour. */
+function roundHalfEven(value: number): number {
+  const floor = Math.floor(value);
+  const rest = value - floor;
+  if (rest !== 0.5) return rest < 0.5 ? floor : floor + 1;
+  return floor % 2 === 0 ? floor : floor + 1;
+}
+
+/**
+ * The size a Qwen-style processor resizes an image to: `smart_resize` from
+ * `qwen_vl_utils`, by way of polyact.
+ *
+ * `Math.round` is wrong here. It sends an exact half up where the reference
+ * sends it to the even neighbour, so a 70 pixel side becomes 84 instead of 56.
+ */
+export function smartResize(
+  width: number,
+  height: number,
+  { factor, minPixels, maxPixels }: Resize = QWEN25_RESIZE,
+): { width: number; height: number } {
+  let w = Math.max(factor, roundHalfEven(width / factor) * factor);
+  let h = Math.max(factor, roundHalfEven(height / factor) * factor);
+  if (w * h > maxPixels) {
+    const beta = Math.sqrt((width * height) / maxPixels);
+    w = Math.floor(width / beta / factor) * factor;
+    h = Math.floor(height / beta / factor) * factor;
+  } else if (w * h < minPixels) {
+    const beta = Math.sqrt(minPixels / (width * height));
+    w = Math.ceil((width * beta) / factor) * factor;
+    h = Math.ceil((height * beta) / factor) * factor;
+  }
+  return { width: w, height: h };
+}
 
 export interface Viewport {
   /** CSS pixels of the environment itself. */
@@ -81,11 +130,10 @@ export interface Resolved {
  * What a model family answers in, according to the provider that built it.
  *
  * This is the same knowledge polyact carries for Python — its `CoordinateSpace`
- * is `PIXEL` / `NORMALIZED_1000` / `FIXED_GRID`, and its provider adapters map
- * Anthropic and OpenAI to pixels, Gemini and the Qwen-family grounding models
- * to the normalised grid. `grid1000` here is polyact's `NORMALIZED_1000`;
- * `pixels` is its `PIXEL`. Two languages, one set of rules, because the runner
- * that drives a browser here is TypeScript and polyact is the Python library.
+ * is named here as `PIXEL` = `pixels`, `NORMALIZED_1000` = `grid1000`,
+ * `NORMALIZED_999` = `grid999`, `NORMALIZED_1` = `fraction` and `RESIZED_PIXEL`
+ * = `resized`. Two languages, one set of rules, because the runner that drives
+ * a browser here is TypeScript and polyact is the Python library.
  *
  * From the providers, not from folklore:
  *
@@ -95,6 +143,12 @@ export interface Resolved {
  *   Claude's computer use tool returns "the pixel space of the full-display
  *   screenshots you return, with the origin at the top left", and the current
  *   toolset rejects display_width_px entirely because of it.
+ *
+ *   Qwen changed its answer between versions. Qwen3-VL uses a 0-1000 grid.
+ *   Qwen2.5-VL answers in the pixels of the image after its own processor has
+ *   resized it, and so do the models trained from it: UI-TARS 1.5, OpenCUA and
+ *   Fara-7B. UI-TARS 1.0 came from Qwen2-VL and uses the grid. So a family name
+ *   is not enough, and a Qwen or UI-TARS version not listed declares nothing.
  *
  * A declaration is a strong prior and nothing more. It is applied on the first
  * turn, before any coordinate exists to inspect, and any coordinate that can
@@ -109,7 +163,10 @@ const DECLARED: ReadonlyArray<{ match: RegExp; convention: Convention }> = [
   // missing one is not applied at all. Strictly narrower, so Gemini's answer,
   // which every published run was recorded under, is unchanged.
   { match: /gemini/i, convention: "grid1000" },
-  { match: /qwen|ui-?tars|internvl/i, convention: "grid1000" },
+  { match: /qwen-?2\.5-vl|ui-tars-1\.5|opencua|fara-7b/i, convention: "resized" },
+  { match: /qwen-?3-vl|ui-tars-(2b|7b|72b)|internvl/i, convention: "grid1000" },
+  { match: /mai-ui/i, convention: "grid999" },
+  { match: /aguvis/i, convention: "fraction" },
   { match: /(^|\/)anthropic\/|claude/i, convention: "pixels" },
   { match: /(^|\/)openai\/|gpt-|\bo[34]\b/i, convention: "pixels" },
 ];
@@ -144,6 +201,9 @@ export function declaredConvention(modelId: string | undefined): Convention | nu
  *   grid1000  a value overshoots the image but both stay within 1000
  *   pixels    anything else, which is also the documented contract
  *
+ * `grid999` and `resized` are never inferred. Their numbers look like grid1000
+ * and pixels to within a few pixels, so only a declaration can name them.
+ *
  * (0, 0) and (1, 1) are whole numbers, so they stay pixels. A model aiming at
  * the very corner of the screen means the corner, not the whole screen.
  */
@@ -162,6 +222,8 @@ export function resolvePoint(
    * up half in one space and half in the other.
    */
   assume?: Convention,
+  /** Only read for `resized`: the limits of the model's own image processor. */
+  resize: Resize = QWEN25_RESIZE,
 ): Resolved {
   const raw = { x: rawX, y: rawY };
   const { imageWidth: iw, imageHeight: ih, width, height } = viewport;
@@ -182,6 +244,17 @@ export function resolvePoint(
     if (convention === "fraction") return { convention, imageX: rawX * iw, imageY: rawY * ih };
     if (convention === "grid1000") {
       return { convention, imageX: (rawX / 1000) * iw, imageY: (rawY / 1000) * ih };
+    }
+    if (convention === "grid999") {
+      return { convention, imageX: (rawX / 999) * iw, imageY: (rawY / 999) * ih };
+    }
+    if (convention === "resized") {
+      const seen = smartResize(iw, ih, resize);
+      return {
+        convention,
+        imageX: (rawX / seen.width) * iw,
+        imageY: (rawY / seen.height) * ih,
+      };
     }
     return { convention, imageX: rawX, imageY: rawY };
   };
@@ -262,6 +335,32 @@ export function resolvePoint(
   };
 }
 
+/**
+ * Whether a coordinate on its own settles the space, overriding what is pinned.
+ *
+ * `alone` is the numbers read with nothing assumed, `read` the same numbers
+ * under the convention in use, and `pinned` that convention or null.
+ *
+ * Being decisive is not enough once something is pinned. Qwen2.5-VL sees this
+ * 1180x720 screen as 1176x728, so y = 725 is an ordinary answer near the bottom
+ * edge. Read with nothing assumed it can only be the 0-1000 grid, and taking
+ * that as proof would move every later click. So the pinned reading has to have
+ * failed first, by landing off the screen, and the new one has to land on it: a
+ * number that is off the screen in every space is a bad number, not evidence.
+ */
+export function settles(alone: Resolved, read: Resolved, pinned: Convention | null): boolean {
+  if (!alone.decisive || alone.outOfBounds || alone.convention === pinned) return false;
+  return pinned === null || read.outOfBounds;
+}
+
+const CONVENTION_NOTE: Record<Convention, string> = {
+  pixels: "px",
+  grid1000: "0-1000 grid",
+  grid999: "0-999 grid",
+  fraction: "fraction",
+  resized: "px of the resized image",
+};
+
 /** Human-readable note for the timeline, so the conversion is visible, not implied. */
 export function describeResolution(resolved: Resolved): string {
   const { raw, x, y, convention } = resolved;
@@ -269,9 +368,7 @@ export function describeResolution(resolved: Resolved): string {
   if (convention === "pixels" && raw.x === Math.round(x) && raw.y === Math.round(y)) {
     return `${at} px`;
   }
-  const label =
-    convention === "grid1000" ? "0-1000 grid" : convention === "fraction" ? "fraction" : "px";
-  return `(${raw.x}, ${raw.y}) ${label} → ${at} px`;
+  return `(${raw.x}, ${raw.y}) ${CONVENTION_NOTE[convention]} → ${at} px`;
 }
 
 /**

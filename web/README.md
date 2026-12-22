@@ -171,7 +171,8 @@ catalogue already described.
 Computer use answers with two numbers, and the numbers do not say what they
 mean. Anthropic's models answer in the pixels of the image they were given;
 several grounding models were trained on a 0–1000 grid regardless of image size;
-a few answer in fractions of the screen.
+Qwen2.5-VL and the models trained from it answer in the pixels of the image after
+their processor has resized it; a few answer in fractions of the screen.
 
 The rule that used to decide this fired on an overshoot — a value larger than
 the image had to be a grid value. That rule cannot work here and never could:
@@ -317,7 +318,7 @@ checkout if you are changing both at once.
 ### Checks
 
 ```bash
-npm test                    # 347 tests, no dependencies
+npm test                    # 351 tests, no dependencies
 npm run regrade             # every published run scored again from its snapshots, no model calls
 npm run typecheck           # the app
 npm run typecheck:runner    # the Playwright runner, which the app's tsconfig excludes
