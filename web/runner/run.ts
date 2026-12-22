@@ -32,6 +32,7 @@ import {
   readPoint,
   describeResolution,
   resolvePoint,
+  settles,
 } from "../lib/environment/computer.ts";
 import { type ToolSchema, toolSchemas } from "../lib/environment/catalog.ts";
 import { GYM_HOME } from "../lib/environment/contract.ts";
@@ -1096,7 +1097,7 @@ async function runTask(
          * prompt instead of its training is answering in the space it says it
          * is, and the coordinate is the model saying so.
          */
-        if (alone?.decisive && alone.convention !== convention) {
+        if (alone && read && settles(alone, read, convention)) {
           if (convention !== null) {
             console.log(
               `  (${alone.raw.x}, ${alone.raw.y}) can only be ${alone.convention}, not the ` +

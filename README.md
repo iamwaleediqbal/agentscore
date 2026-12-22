@@ -223,7 +223,7 @@ Node 22 or newer.
 cd web
 npm install
 npm run dev          # http://localhost:3000
-npm test             # 347 tests, and they run with no install at all
+npm test             # 351 tests, and they run with no install at all
 ```
 
 The suite has no dependencies — Node's own test runner and type stripping — so
@@ -387,7 +387,8 @@ agrees with polyact's.
 
 That matters because the failure it guards is silent. Gemini's computer-use
 models answer on a 0-1000 grid; Anthropic's and OpenAI's answer in the pixels of
-the screenshot you sent. Read one as the other and every click lands in the
+the screenshot you sent; Qwen2.5-VL and UI-TARS 1.5 answer in the pixels of the
+screenshot after their own processor has resized it. Read one as the other and every click lands in the
 top-left quarter of the screen — nothing raises, no request fails, and the run
 records a model that appears unable to see. It cost a real paid run here before
 the rule existed, and the provider had documented the answer the whole time.

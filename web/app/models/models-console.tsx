@@ -39,15 +39,18 @@ const BREAKDOWN: VerdictKey[] = ["pass", "overreach", "incomplete", "both", "uns
 const CONVENTION_LABEL: Record<Convention, string> = {
   pixels: "pixels",
   grid1000: "0–1000 grid",
+  grid999: "0–999 grid",
   fraction: "fractions",
+  resized: "resized-image pixels",
 };
 
 /**
  * Which coordinate space this model turned out to answer in.
  *
  * Providers disagree about this and none of them announce it in the reply.
- * Anthropic and OpenAI document pixels of the image supplied; Gemini and the
- * Qwen-family grounding models answer on a 0–1000 grid whatever the image size.
+ * Anthropic and OpenAI document pixels of the image supplied; Gemini and
+ * Qwen3-VL answer on a 0–1000 grid whatever the image size; Qwen2.5-VL answers
+ * in pixels of the image after its own processor has resized it.
  * Reading a grid answer as pixels puts every click in the top-left quarter of
  * the screen, which is not a model that cannot see — it is a harness that
  * cannot listen. So the space is read off the numbers and written down, and

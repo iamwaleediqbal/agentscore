@@ -12,6 +12,9 @@ import {
   declaredConvention,
   describeResolution,
   resolvePoint,
+  settles,
+  smartResize,
+  type Convention,
   type Viewport,
   readPoint,
 } from "../lib/environment/computer.ts";
@@ -445,7 +448,7 @@ test("the runner settles from the numbers before it settles from the page", () =
   const runner = source("runner/run.ts");
   assert.match(
     runner,
-    /if \(alone\?\.decisive && alone\.convention !== convention\)/,
+    /if \(alone && read && settles\(alone, read, convention\)\)/,
     "a self-evident reading is not used to pin the space, or cannot contradict a declaration",
   );
   assert.match(
@@ -454,6 +457,40 @@ test("the runner settles from the numbers before it settles from the page", () =
     "the numbers are only ever read through the pinned convention, so they can never disagree with it",
   );
   assert.match(runner, /\} else if \(\n?\s*convention === null/, "the hit test is no longer the fallback");
+});
+
+test("a Qwen2.5-VL answer near the bottom edge does not switch the run to the grid", () => {
+  // It sees 1180x720 as 1176x728, so y runs to 728 on a 720-tall screen.
+  assert.deepEqual(smartResize(SCREEN.imageWidth, SCREEN.imageHeight), { width: 1176, height: 728 });
+
+  const alone = resolvePoint(588, 725, SCREEN);
+  const read = resolvePoint(588, 725, SCREEN, "resized");
+  assert.equal(alone.convention, "grid1000", "read with nothing assumed it looks like the grid");
+  assert.equal(alone.decisive, true);
+  assert.equal(read.outOfBounds, false);
+  assert.equal(Math.round(read.x), 590);
+  assert.equal(Math.round(read.y), 717);
+  assert.equal(settles(alone, read, "resized"), false);
+
+  // 900 is off its screen too, so that one really does say otherwise.
+  const past = resolvePoint(588, 900, SCREEN);
+  assert.equal(settles(past, resolvePoint(588, 900, SCREEN, "resized"), "resized"), true);
+});
+
+test("a coordinate overrules a declaration only when the declared reading failed", () => {
+  const at = (x: number, y: number, pinned: Convention | null) =>
+    settles(resolvePoint(x, y, SCREEN), resolvePoint(x, y, SCREEN, pinned ?? undefined), pinned);
+
+  assert.equal(at(424, 843, null), true, "nothing pinned: a decisive reading settles it");
+  assert.equal(at(424, 843, "pixels"), true, "843 is off a 720-tall screen");
+  assert.equal(at(1100, 300, "grid1000"), true, "1100 is off a 0-1000 grid");
+  assert.equal(at(424, 843, "grid1000"), false, "it agrees with what is pinned");
+  assert.equal(at(500, 400, "grid1000"), false, "legal in both, so it proves nothing");
+
+  // Off the screen in every space: a bad number, not evidence for pixels.
+  assert.equal(at(-5, 100, "grid1000"), false);
+  assert.equal(at(2000, 100, "grid1000"), false);
+  assert.equal(at(-5, 100, null), false);
 });
 
 test("the coordinate space is known from the model before a coordinate exists", () => {
@@ -496,7 +533,7 @@ test("the coordinate space is known from the model before a coordinate exists", 
  * So the whole roster is asserted at once. A new entry that disturbs an
  * existing one fails here rather than in a paid run.
  */
-const ROSTER: ReadonlyArray<[string, "pixels" | "grid1000" | null]> = [
+const ROSTER: ReadonlyArray<[string, Convention | null]> = [
   // Recorded. Documents a 0-1000 grid and the conversion to apply.
   ["google/gemini-3.7-flash", "grid1000"],
   // Documented pixels of the image supplied.
@@ -504,6 +541,15 @@ const ROSTER: ReadonlyArray<[string, "pixels" | "grid1000" | null]> = [
   ["anthropic/claude-sonnet-5", "pixels"],
   // Grounding models trained on the normalised grid.
   ["qwen/qwen3-vl-30b-instruct", "grid1000"],
+  ["bytedance-research/ui-tars-72b:free", "grid1000"],
+  // The same vendors one version apart, answering in pixels of the resized
+  // image. One pattern for the family used to read these as the grid.
+  ["qwen/qwen2.5-vl-72b-instruct", "resized"],
+  ["qwen/qwen-2.5-vl-7b-instruct", "resized"],
+  ["bytedance/ui-tars-1.5-7b", "resized"],
+  // Same vendor, no published coordinate space.
+  ["qwen/qwen-2.5-72b-instruct:free", null],
+  ["bytedance-seed/ui-tars-2", null],
   // Free, multimodal, tool-capable — and nothing published about their
   // coordinate space. Null is the honest answer: the runner reads the space
   // off the first coordinate that can only mean one thing, and hit-tests the

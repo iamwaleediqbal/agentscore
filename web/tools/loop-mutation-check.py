@@ -389,7 +389,7 @@ CASES = [
    '    .length > 0;  // MUTATED', COORDS),
 
   ('the runner stops settling from the numbers and waits for the page',
-   'runner/run.ts', '        if (alone?.decisive && alone.convention !== convention) {',
+   'runner/run.ts', '        if (alone && read && settles(alone, read, convention)) {',
    '        if (false) {  // MUTATED', COORDS),
 
 
@@ -408,6 +408,22 @@ CASES = [
   ('the runner drifts from the spec it publishes conformance with',
    'lib/environment/computer.ts', '      return { convention, imageX: (rawX / 1000) * iw, imageY: (rawY / 1000) * ih };',
    '      return { convention, imageX: (rawX / 1024) * iw, imageY: (rawY / 1024) * ih };  // MUTATED', COORDS + CONFORM),
+
+  ('Qwen2.5-VL and UI-TARS 1.5 are read on the 0-1000 grid again',
+   'lib/environment/computer.ts', 'fara-7b/i, convention: "resized" },',
+   'fara-7b/i, convention: "grid1000" },  // MUTATED', COORDS + CONFORM),
+
+  ('a click near the bottom edge switches Qwen2.5-VL to the grid',
+   'lib/environment/computer.ts', '  return pinned === null || read.outOfBounds;',
+   '  return true;  // MUTATED', COORDS),
+
+  ('a number that is off the screen in every space counts as evidence',
+   'lib/environment/computer.ts', 'if (!alone.decisive || alone.outOfBounds || ',
+   'if (!alone.decisive || /* MUTATED */ ', COORDS),
+
+  ('the resized size is rounded the way JavaScript rounds',
+   'lib/environment/computer.ts', '  return floor % 2 === 0 ? floor : floor + 1;',
+   '  return floor + 1;  // MUTATED', CONFORM),
 
   ('the runner stops accepting Anthropic\'s coordinate array and only reads named x/y',
    'lib/environment/computer.ts', '    const pair = asPoint(source[key]);',
