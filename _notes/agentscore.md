@@ -32,4 +32,4 @@ See [[agentscore Architecture]]. Works with [[clickmail]] and [[polyact]]. Back 
 
 ## Open items
 
-* `pyproject.toml` depends on polyact by git URL. Switch to `polyact>=0.1.0` once polyact is on PyPI. See [[POLYACT_PLAN]].
+* `pyproject.toml` depends on `polyact>=0.2.0` from PyPI. See [[POLYACT_PLAN]].

@@ -247,23 +247,21 @@ pip install -e ".[dev]"
 pytest -q
 ```
 
-The install pulls [polyact](https://github.com/iamwaleediqbal/polyact) straight
-from GitHub, which is why `git` has to be on your path. Once polyact is on
-PyPI, `pyproject.toml` can name a version instead of a git URL, and the
-dependency resolves normally.
+The install pulls [polyact](https://pypi.org/project/polyact/) 0.2.0 or newer
+from PyPI.
 
-**Working on both at once?** That git URL installs a *snapshot* of polyact's
-main branch, so a change you make in a local polyact checkout is invisible here
-until you reinstall — and the symptom is not subtle: the moment this repository
-imports something the snapshot predates, every test fails at collection on one
-ImportError. Point the environment at the checkout instead:
+**Working on both at once?** The install uses the released polyact, so a change
+you make in a local polyact checkout is invisible here. If this repository
+imports something the release does not have yet, every test fails at collection
+on one ImportError. Point the environment at the checkout instead:
 
 ```bash
 pip install -e ../polyact
 ```
 
-CI still resolves the git URL, which is the stricter check and the right way
+CI still installs the release, which is the stricter check and the right way
 round: local runs against what you are editing, CI against what is published.
+A change here that needs an unreleased polyact has to wait for that release.
 
 **2. Point it at a key.**
 
